@@ -1,0 +1,223 @@
+{
+  "version": "1.1.0",
+  "aliases": {
+    "YUK": "ASC",
+    "YUKSELEN": "ASC",
+    "YÜKSELEN": "ASC",
+    "MAR": "MARS",
+    "GUNES": "SUN",
+    "GÜNEŞ": "SUN",
+    "AY": "MOON",
+    "MERKUR": "MER",
+    "MERKÜR": "MER",
+    "VENUS": "VEN",
+    "VENÜS": "VEN",
+    "JUPITER": "JUP",
+    "JÜPİTER": "JUP",
+    "SATURN": "SAT",
+    "SATÜRN": "SAT",
+    "URANUS": "URA",
+    "URANÜS": "URA",
+    "NEPTUN": "NEP",
+    "NEPTÜN": "NEP",
+    "PLUTON": "PLU",
+    "PLÜTON": "PLU"
+  },
+  "angles": {
+    "MC": {
+      "title": "MC (Midheaven / Gökyüzü Ortası)",
+      "house": 10,
+      "houseTheme": "10. Ev — Kariyer, görünürlük, otorite ve toplumsal temsil",
+      "rulerSignDefault": "Oğlak",
+      "rulerPlanetDefault": "Satürn",
+      "meaning": "Haritanın en görünür noktasıdır; kamusal duruşu ve mesleki odak alanını belirler.",
+      "mapEffect": "Geçtiği şehirlerde görünürlük, mesleki hedefler ve otorite hattını öne çıkarır."
+    },
+    "IC": {
+      "title": "IC (Imum Coeli / Dip Noktası)",
+      "house": 4,
+      "houseTheme": "4. Ev — Ev, aile, kökler ve içsel güven alanı",
+      "rulerSignDefault": "Yengeç",
+      "rulerPlanetDefault": "Ay",
+      "meaning": "Temellerin ve içsel sığınağın eksenidir; kökleri ve mahremiyet alanını gösterir.",
+      "mapEffect": "Geçtiği şehirlerde ev düzeni, aile bağları ve içsel güven temasını belirginleştirir."
+    },
+    "ASC": {
+      "title": "ASC (Ascendant / Yükselen)",
+      "house": 1,
+      "houseTheme": "1. Ev — Beden, dış görünüm, ilk izlenim ve inisiyatif",
+      "rulerSignDefault": "Koç",
+      "rulerPlanetDefault": "Mars",
+      "meaning": "Hayata açılan kapıdır; dış duruşu, ilk teması ve refleksleri şekillendirir.",
+      "mapEffect": "Geçtiği şehirlerde fiziksel tempo, ilk izlenim ve doğrudan girişim alanını güçlendirir."
+    },
+    "DSC": {
+      "title": "DSC (Descendant / Alçalan)",
+      "house": 7,
+      "houseTheme": "7. Ev — İkili ilişkiler, ortaklıklar, anlaşmalar ve karşıt ayna",
+      "rulerSignDefault": "Terazi",
+      "rulerPlanetDefault": "Venüs",
+      "meaning": "Karşılıklı etkileşim ve denge eksenidir; ortaklık ve sözleşme dinamiğini gösterir.",
+      "mapEffect": "Geçtiği şehirlerde ilişkiler, danışmanlık ve birlikte üretme hattını vurgular."
+    }
+  },
+  "signs": {
+    "Koç": {
+      "ruler": "Mars",
+      "element": "Ateş",
+      "theme": "Hız, öncülük ve doğrudanlık"
+    },
+    "Boğa": {
+      "ruler": "Venüs",
+      "element": "Toprak",
+      "theme": "Kalıcılık, konfor ve maddi güven"
+    },
+    "İkizler": {
+      "ruler": "Merkür",
+      "element": "Hava",
+      "theme": "İletişim, merak ve hareketlilik"
+    },
+    "Yengeç": {
+      "ruler": "Ay",
+      "element": "Su",
+      "theme": "Aidiyet, koruma ve duygusal hafıza"
+    },
+    "Aslan": {
+      "ruler": "Güneş",
+      "element": "Ateş",
+      "theme": "Yaratıcılık, sahne ve öz değer"
+    },
+    "Başak": {
+      "ruler": "Merkür",
+      "element": "Toprak",
+      "theme": "Analiz, düzen ve hizmet üretimi"
+    },
+    "Terazi": {
+      "ruler": "Venüs",
+      "element": "Hava",
+      "theme": "Denge, estetik ve ortaklık"
+    },
+    "Akrep": {
+      "ruler": "Plüton",
+      "element": "Su",
+      "theme": "Derinlik, kriz yönetimi ve dönüşüm"
+    },
+    "Yay": {
+      "ruler": "Jüpiter",
+      "element": "Ateş",
+      "theme": "Ufuk genişletme, eğitim ve seyahat"
+    },
+    "Oğlak": {
+      "ruler": "Satürn",
+      "element": "Toprak",
+      "theme": "Yapı, disiplin ve kurumsal başarı"
+    },
+    "Kova": {
+      "ruler": "Uranüs",
+      "element": "Hava",
+      "theme": "Özgünlük, teknoloji ve kolektif etki"
+    },
+    "Balık": {
+      "ruler": "Neptün",
+      "element": "Su",
+      "theme": "Sezgi, empati ve sanatsal akış"
+    }
+  },
+  "planets": {
+    "SUN": {
+      "name": "Güneş",
+      "ruledSigns": [
+        "Aslan"
+      ],
+      "meaning": "Kimlik, merkezlenme ve görünür olma biçimi.",
+      "mapEffect": "Haritada kimlik ve görünürlük çizgisini belirginleştirir.",
+      "effectTemplate": "{sign} burcunda ve {house}. evde; {rulerSign} ({rulerPlanet}) etkisiyle {houseTheme} hattında çalışır."
+    },
+    "MOON": {
+      "name": "Ay",
+      "ruledSigns": [
+        "Yengeç"
+      ],
+      "meaning": "Duygusal ritim, aidiyet ve içsel tepki.",
+      "mapEffect": "Haritada duygusal ritim ve aidiyet hattını öne çıkarır.",
+      "effectTemplate": "{sign} burcunda ve {house}. evde; {rulerSign} ({rulerPlanet}) etkisiyle {houseTheme} alanında tepki verir."
+    },
+    "MER": {
+      "name": "Merkür",
+      "ruledSigns": [
+        "İkizler",
+        "Başak"
+      ],
+      "meaning": "İletişim, analiz, öğrenme ve hareketlilik.",
+      "mapEffect": "Haritada iletişim, ticaret ve bilgi akışı hattını hızlandırır.",
+      "effectTemplate": "{sign} burcunda ve {house}. evde; {rulerSign} ({rulerPlanet}) bağlantısıyla {houseTheme} temasını taşır."
+    },
+    "VEN": {
+      "name": "Venüs",
+      "ruledSigns": [
+        "Boğa",
+        "Terazi"
+      ],
+      "meaning": "Değer algısı, estetik, uyum ve ilişkiler.",
+      "mapEffect": "Haritada çekim, estetik ve uzlaşı çizgisini güçlendirir.",
+      "effectTemplate": "{sign} burcunda ve {house}. evde; {rulerSign} ({rulerPlanet}) etkisiyle {houseTheme} hattında denge kurar."
+    },
+    "MARS": {
+      "name": "Mars",
+      "ruledSigns": [
+        "Koç",
+        "Akrep"
+      ],
+      "meaning": "Efor, cesaret, rekabet ve fiziksel tempo.",
+      "mapEffect": "Haritada eylem, sınır koyma ve rekabet hattını yükseltir.",
+      "effectTemplate": "{sign} burcunda ve {house}. evde; {rulerSign} ({rulerPlanet}) etkisiyle {houseTheme} için tempo üretir."
+    },
+    "JUP": {
+      "name": "Jüpiter",
+      "ruledSigns": [
+        "Yay",
+        "Balık"
+      ],
+      "meaning": "Büyüme, fırsat, eğitim ve ufuk genişletme.",
+      "mapEffect": "Haritada genişleme, akademik ve kültürel açılım hattını destekler.",
+      "effectTemplate": "{sign} burcunda ve {house}. evde; {rulerSign} ({rulerPlanet}) etkisiyle {houseTheme} hattını büyütür."
+    },
+    "SAT": {
+      "name": "Satürn",
+      "ruledSigns": [
+        "Oğlak",
+        "Kova"
+      ],
+      "meaning": "Sorumluluk, yapı, disiplin ve kalıcılık.",
+      "mapEffect": "Haritada sınır, yapı ve sınanma eşiklerini belirginleştirir.",
+      "effectTemplate": "{sign} burcunda ve {house}. evde; {rulerSign} ({rulerPlanet}) etkisiyle {houseTheme} alanında kalıcılık arar."
+    },
+    "URA": {
+      "name": "Uranüs",
+      "ruledSigns": [
+        "Kova"
+      ],
+      "meaning": "Ani değişim, yenilik, özgürleşme ve kırılım.",
+      "mapEffect": "Haritada beklenmedik kırılma ve yenilik çizgisini tetikler.",
+      "effectTemplate": "{sign} burcunda ve {house}. evde; {rulerSign} ({rulerPlanet}) etkisiyle {houseTheme} hattında değişim açar."
+    },
+    "NEP": {
+      "name": "Neptün",
+      "ruledSigns": [
+        "Balık"
+      ],
+      "meaning": "Sezgi, ilham, belirsizlik ve çözülme.",
+      "mapEffect": "Haritada sezgi, sanat ve çözülme etkisini artırır.",
+      "effectTemplate": "{sign} burcunda ve {house}. evde; {rulerSign} ({rulerPlanet}) etkisiyle {houseTheme} alanında ince bir ton bırakır."
+    },
+    "PLU": {
+      "name": "Plüton",
+      "ruledSigns": [
+        "Akrep"
+      ],
+      "meaning": "Derin dönüşüm, güç dinamikleri ve yeniden doğuş.",
+      "mapEffect": "Haritada köklü dönüşüm ve güç yoğunluğu hattını çalıştırır.",
+      "effectTemplate": "{sign} burcunda ve {house}. evde; {rulerSign} ({rulerPlanet}) etkisiyle {houseTheme} hattını dönüştürür."
+    }
+  }
+}
