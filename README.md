@@ -1,14 +1,31 @@
-# AstroApp (MVP)
+# AstroApp
 
-Kotlin + Jetpack Compose ile Astro-Seek mantığında astroloji uygulaması (mobil programlama dersi).
-Min SDK 26 · Compose · Navigation Compose · ViewModel · harici API yok.
+Kotlin ve Jetpack Compose tabanlı Android astroloji uygulaması. Doğum haritası analizi, misafir, standart ve Premium plan akışı ile Türkiye astrokartografi haritası içerir.
 
-## Commit planı
-1. Proje iskeleti + veri modeli + deterministik hesaplama motoru (bu commit)
-2. Yorum üretimi (birleşik yorum, sentez analizi, astrokartografi) + katman/erişim (SharedPreferences) + ViewModel
-3. Compose arayüzü, Navigation ve "Denemeyi Bitir / Premium Aç / Sıfırla" demo kontrolü
+## Mimari ve Dizin Yapısı
 
-## Hesaplama notları
-- Yöntem: Schlyter analitik yörünge elemanları (1800–2100), tropikal zodyak.
-- Ev sistemi: Whole Sign. Saat dilimi: Türkiye için sabit UTC+3 varsayımı.
-- Astrokartografi hatları doğum anına bağlıdır; orb = şehrin hatta boylam farkı.
+- `app/src/main/java/com/example/astroapp/MainActivity.kt`
+- `app/src/main/java/com/example/astroapp/ui/auth/AuthScreen.kt`
+- `app/src/main/java/com/example/astroapp/ui/charts/NatalWheelChart.kt`
+- `app/src/main/java/com/example/astroapp/ui/home/AstroHomeScreen.kt`
+- `app/src/main/java/com/example/astroapp/ui/map/TurkeyAstroMap.kt`
+- `app/src/main/assets/astro_knowledge.json`
+
+## Ortam Gereksinimleri
+
+- Android Studio (Jetpack Compose)
+- Gradle Wrapper (`gradlew`)
+- Gradle JDK: Eclipse Temurin 17 (`JAVA_HOME`)
+
+## Derleme ve Test
+
+```powershell
+.\gradlew compileDebugKotlin
+.\gradlew assembleDebug
+```
+
+## Git Durumu
+
+- Ana dal: `main`
+- Modülerleştirme dalı: `refactor/main-activity`
+- Depo: `https://github.com/esranuruzal0-gif/AstroApp.git`
