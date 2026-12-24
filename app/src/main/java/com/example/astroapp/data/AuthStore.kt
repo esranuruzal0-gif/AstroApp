@@ -4,111 +4,99 @@ import android.content.Context
 import java.security.MessageDigest
 
 class AuthStore(context: Context) {
-    private val prefs = context.getSharedPreferences("astroapp_auth_prefs", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("astro_auth_prefs", Context.MODE_PRIVATE)
 
-    fun isAuthenticated(): Boolean =
-        prefs.getBoolean(KEY_IS_GUEST, false) || !prefs.getString(KEY_ACTIVE_USER, null).isNullOrBlank()
+    fun isGuest(): Boolean = prefs.getBoolean(KEY_IS_GUEST, true)
 
-    fun isGuest(): Boolean =
-        prefs.getBoolean(KEY_IS_GUEST, false) || prefs.getString(KEY_ACTIVE_USER, null).isNullOrBlank()
+    fun currentUserEmail(): String? = prefs.getString(KEY_ACTIVE_EMAIL, null)
 
-    fun isPremium(): Boolean =
-        prefs.getBoolean(KEY_IS_PREMIUM, false)
-
-    fun unlockPremiumDemo() {
-        prefs.edit().putBoolean(KEY_IS_PREMIUM, true).apply()
+    fun currentUserName(): String? {
+        val email = currentUserEmail() ?: return null
+        if (isGuest()) return null
+        return prefs.getString(nameKey(email), null)?.takeIf { it.isNotBlank() }
     }
 
-    fun clearPremium() {
-        prefs.edit().putBoolean(KEY_IS_PREMIUM, false).apply()
+    fun isLoggedIn(): Boolean = !isGuest() && !currentUserEmail().isNullOrBlank()
+
+    fun isPremium(): Boolean {
+        val email = currentUserEmail() ?: return false
+        if (isGuest()) return false
+        return prefs.getBoolean(premiumKey(email), false)
     }
 
-    fun hasPendingRegistrationConfirmation(): Boolean =
-        prefs.getBoolean(KEY_PENDING_REG_CONFIRMATION, false)
-
-    fun consumeRegistrationConfirmation() {
-        prefs.edit().putBoolean(KEY_PENDING_REG_CONFIRMATION, false).apply()
-    }
-
-    fun currentUser(): String =
-        when {
-            prefs.getBoolean(KEY_IS_GUEST, false) -> "Misafir"
-            else -> prefs.getString(KEY_ACTIVE_USER, null) ?: "Misafir"
-        }
-
-    fun register(name: String, email: String, password: String): Result<String> {
-        val cleanName = name.trim()
-        val cleanEmail = email.trim().lowercase()
-        if (cleanName.length < 2) return Result.failure(IllegalArgumentException("Ad soyad en az 2 karakter olmalı."))
-        if (!cleanEmail.contains("@") || !cleanEmail.contains(".")) {
-            return Result.failure(IllegalArgumentException("Geçerli bir e-posta girin."))
-        }
-        if (password.length < 4) return Result.failure(IllegalArgumentException("Şifre en az 4 karakter olmalı."))
-
-        val users = prefs.getStringSet(KEY_USERS, emptySet())?.toMutableSet() ?: mutableSetOf()
-        if (users.any { it.startsWith("$cleanEmail:") }) {
-            return Result.failure(IllegalArgumentException("Bu e-posta zaten kayıtlı."))
-        }
-
-        val hash = sha256(password)
-        users.add("$cleanEmail:$hash:$cleanName")
-        prefs.edit()
-            .putStringSet(KEY_USERS, users)
+    fun register(email: String, password: String, fullName: String = ""): Boolean {
+        val normalized = email.trim().lowercase()
+        if (normalized.isEmpty() || password.length < 4) return false
+        if (prefs.contains(passwordKey(normalized))) return false
+        val editor = prefs.edit()
+            .putString(passwordKey(normalized), hash(password))
+            .putBoolean(premiumKey(normalized), false)
             .putBoolean(KEY_IS_GUEST, false)
-            .putString(KEY_ACTIVE_USER, cleanName)
-            .putBoolean(KEY_PENDING_REG_CONFIRMATION, true)
-            .apply()
-        return Result.success("Kayıt başarıyla tamamlandı")
+            .putString(KEY_ACTIVE_EMAIL, normalized)
+        val cleanedName = fullName.trim()
+        if (cleanedName.isNotEmpty()) {
+            editor.putString(nameKey(normalized), cleanedName)
+        }
+        editor.apply()
+        return true
     }
 
-    fun login(email: String, password: String): Result<String> {
-        val cleanEmail = email.trim().lowercase()
-        if (cleanEmail.isBlank() || password.isBlank()) {
-            return Result.failure(IllegalArgumentException("E-posta ve şifre zorunlu."))
-        }
-
-        val hash = sha256(password)
-        val users = prefs.getStringSet(KEY_USERS, emptySet()) ?: emptySet()
-        val matched = users.firstOrNull { entry ->
-            val parts = entry.split(":", limit = 3)
-            parts.size == 3 && parts[0] == cleanEmail && parts[1] == hash
-        } ?: return Result.failure(IllegalArgumentException("E-posta veya şifre hatalı."))
-
-        val displayName = matched.split(":", limit = 3)[2]
+    fun login(email: String, password: String): Boolean {
+        val normalized = email.trim().lowercase()
+        val stored = prefs.getString(passwordKey(normalized), null) ?: return false
+        if (stored != hash(password)) return false
         prefs.edit()
             .putBoolean(KEY_IS_GUEST, false)
-            .putString(KEY_ACTIVE_USER, displayName)
-            .putBoolean(KEY_PENDING_REG_CONFIRMATION, false)
+            .putString(KEY_ACTIVE_EMAIL, normalized)
             .apply()
-        return Result.success("Giriş başarılı.")
+        return true
     }
 
     fun continueAsGuest() {
         prefs.edit()
             .putBoolean(KEY_IS_GUEST, true)
-            .remove(KEY_ACTIVE_USER)
-            .putBoolean(KEY_PENDING_REG_CONFIRMATION, false)
+            .remove(KEY_ACTIVE_EMAIL)
             .apply()
     }
 
     fun logout() {
         prefs.edit()
-            .putBoolean(KEY_IS_GUEST, false)
-            .remove(KEY_ACTIVE_USER)
-            .putBoolean(KEY_PENDING_REG_CONFIRMATION, false)
+            .putBoolean(KEY_IS_GUEST, true)
+            .remove(KEY_ACTIVE_EMAIL)
             .apply()
     }
 
-    private fun sha256(input: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
+    fun unlockPremiumDemo(): Boolean {
+        val email = currentUserEmail() ?: return false
+        if (isGuest()) return false
+        prefs.edit()
+            .putBoolean(premiumKey(email), true)
+            .apply()
+        return true
+    }
+
+    fun resetPremiumDemo(): Boolean {
+        val email = currentUserEmail() ?: return false
+        if (isGuest()) return false
+        prefs.edit()
+            .putBoolean(premiumKey(email), false)
+            .apply()
+        return true
+    }
+
+    private fun passwordKey(email: String): String = "user_pass_$email"
+
+    private fun premiumKey(email: String): String = "user_premium_$email"
+
+    private fun nameKey(email: String): String = "user_name_$email"
+
+    private fun hash(input: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
+        return bytes.joinToString("") { "%02x".format(it) }
     }
 
     companion object {
-        private const val KEY_USERS = "users"
-        private const val KEY_ACTIVE_USER = "active_user"
         private const val KEY_IS_GUEST = "is_guest"
-        private const val KEY_IS_PREMIUM = "is_premium"
-        private const val KEY_PENDING_REG_CONFIRMATION = "pending_reg_confirmation"
+        private const val KEY_ACTIVE_EMAIL = "active_email"
     }
 }

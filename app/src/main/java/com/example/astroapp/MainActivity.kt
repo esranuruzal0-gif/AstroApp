@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
@@ -118,47 +119,51 @@ class MainActivity : ComponentActivity() {
                 ) {
                     val context = LocalContext.current
                     val authStore = remember { AuthStore(context) }
-                    var isAuthenticated by remember { mutableStateOf(authStore.isAuthenticated()) }
-                    var activeUser by remember { mutableStateOf(authStore.currentUser()) }
-                    var pendingRegistrationDialog by remember {
-                        mutableStateOf(authStore.hasPendingRegistrationConfirmation())
+                    var hasSession by remember {
+                        mutableStateOf(authStore.isLoggedIn() || authStore.isGuest())
                     }
+                    var activeUser by remember {
+                        mutableStateOf(authStore.currentUserEmail() ?: "")
+                    }
+                    var activeUserName by remember {
+                        mutableStateOf(authStore.currentUserName() ?: "")
+                    }
+                    var showRegistrationDialog by remember { mutableStateOf(false) }
 
-                    if (!isAuthenticated) {
+                    if (!hasSession) {
                         AuthScreen(
                             authStore = authStore,
                             onAuthenticated = { isRegistration ->
-                                activeUser = authStore.currentUser()
-                                isAuthenticated = true
-                                if (isRegistration || authStore.hasPendingRegistrationConfirmation()) {
-                                    pendingRegistrationDialog = true
+                                activeUser = authStore.currentUserEmail() ?: ""
+                                activeUserName = authStore.currentUserName() ?: ""
+                                hasSession = true
+                                if (isRegistration) {
+                                    showRegistrationDialog = true
                                 }
                             }
                         )
                     } else {
                         AstroHomeScreen(
                             activeUser = activeUser,
+                            activeUserName = activeUserName,
                             authStore = authStore,
                             onLogout = {
                                 authStore.logout()
-                                pendingRegistrationDialog = false
-                                isAuthenticated = false
+                                activeUser = ""
+                                activeUserName = ""
+                                showRegistrationDialog = false
+                                hasSession = false
                             }
                         )
                     }
 
-                    if (pendingRegistrationDialog) {
+                    if (showRegistrationDialog) {
                         AlertDialog(
-                            onDismissRequest = {},
+                            onDismissRequest = { showRegistrationDialog = false },
                             title = { Text("Kayıt başarıyla tamamlandı") },
-                            text = { Text("Hesabın oluşturuldu. Premium seçenekleri inceleyebilirsiniz.") },
+                            text = { Text("Hesap oluşturuldu.") },
                             confirmButton = {
-                                Button(
-                                    onClick = {
-                                        authStore.consumeRegistrationConfirmation()
-                                        pendingRegistrationDialog = false
-                                    }
-                                ) {
+                                Button(onClick = { showRegistrationDialog = false }) {
                                     Text("Devam Et")
                                 }
                             }
@@ -185,7 +190,8 @@ fun AuthScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(20.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.Center
     ) {
         Text(
@@ -259,17 +265,21 @@ fun AuthScreen(
                 Button(
                     onClick = {
                         val isRegisterMode = mode == AuthMode.REGISTER
-                        val result = when (mode) {
+                        val ok = when (mode) {
                             AuthMode.LOGIN -> authStore.login(email, password)
-                            AuthMode.REGISTER -> authStore.register(name, email, password)
+                            AuthMode.REGISTER -> authStore.register(email, password, name)
                         }
-                        result.onSuccess { msg ->
+                        if (ok) {
                             isError = false
-                            feedback = msg
+                            feedback = if (isRegisterMode) "Kayıt tamamlandı." else "Giriş başarılı."
                             onAuthenticated(isRegisterMode)
-                        }.onFailure { err ->
+                        } else {
                             isError = true
-                            feedback = err.message ?: "İşlem başarısız."
+                            feedback = if (isRegisterMode) {
+                                "Kayıt başarısız. Geçerli e-posta ve en az 4 karakter şifre girin."
+                            } else {
+                                "Giriş başarısız. E-posta veya şifre hatalı."
+                            }
                         }
                     },
                     shape = RoundedCornerShape(12.dp),
@@ -296,7 +306,8 @@ fun AuthScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AstroHomeScreen(
-    @Suppress("UNUSED_PARAMETER") activeUser: String,
+    activeUser: String,
+    activeUserName: String = "",
     authStore: AuthStore,
     onLogout: () -> Unit
 ) {
@@ -325,6 +336,10 @@ fun AstroHomeScreen(
     var isPremium by remember(activeUser, authStore) { mutableStateOf(authStore.isPremium()) }
     val isLocked = isGuest || !isPremium
 
+    val displayName = remember(activeUserName, activeUser) {
+        activeUserName.trim().ifBlank { activeUser.substringBefore("@").trim() }
+    }
+
     var chart by remember { mutableStateOf<NatalChart?>(null) }
     var statusMessage by remember { mutableStateOf("Kayıtlı doğum bilgileri yüklendi.") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -346,15 +361,7 @@ fun AstroHomeScreen(
     }
 
     val activeBirthInput: BirthInput = remember(dateText, timeText, selectedCity) {
-        runCatching {
-            val dParts = dateText.trim().split(".")
-            val tParts = timeText.trim().split(":")
-            BirthInput(
-                date = LocalDate.of(dParts[2].toInt(), dParts[1].toInt(), dParts[0].toInt()),
-                time = LocalTime.of(tParts[0].toInt(), tParts[1].toInt()),
-                city = selectedCity
-            )
-        }.getOrElse { initialBirth }
+        parseBirthDateTime(dateText, timeText, selectedCity).getOrElse { initialBirth }
     }
 
     val currentChart: NatalChart = remember(chart, activeBirthInput) {
@@ -416,9 +423,15 @@ fun AstroHomeScreen(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
-                if (isLocked) {
+                if (isGuest) {
                     Text(
-                        text = if (isGuest) "Misafir modu (Freemium açık)" else "Standart hesap (Premium kapalı)",
+                        text = "Misafir modu ",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else if (displayName.isNotBlank()) {
+                    Text(
+                        text = "$displayName • ${if (isLocked) "Standart hesap" else "Premium"}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -478,19 +491,14 @@ fun AstroHomeScreen(
         ) {
             Button(
                 onClick = {
-                    try {
-                        val dParts = dateText.trim().split(".")
-                        val tParts = timeText.trim().split(":")
-                        val birthInput = BirthInput(
-                            date = LocalDate.of(dParts[2].toInt(), dParts[1].toInt(), dParts[0].toInt()),
-                            time = LocalTime.of(tParts[0].toInt(), tParts[1].toInt()),
-                            city = selectedCity
-                        )
+                    val parsed = parseBirthDateTime(dateText, timeText, selectedCity)
+                    if (parsed.isSuccess) {
+                        val birthInput = parsed.getOrThrow()
                         prefsStore.save(birthInput)
                         chart = NatalChartEngine.calculate(birthInput)
                         errorMessage = null
                         statusMessage = "Kaydedildi: ${birthInput.city.name} • ${birthInput.date.format(dateFormatter)} ${birthInput.time.format(timeFormatter)}"
-                    } catch (_: Exception) {
+                    } else {
                         errorMessage = "Lütfen tarihi GG.AA.YYYY ve saati SS:DD biçiminde giriniz."
                     }
                 },
@@ -709,28 +717,33 @@ fun AstroHomeScreen(
         AlertDialog(
             onDismissRequest = { showPremiumDialog = false },
             title = { Text("Premium Özellik") },
-            text = { Text("Detaylı doğum haritası analizi ve kartografi filtreleri ayrı bir Premium seçenektir. Kayıt olmak Premium'u otomatik açmaz.") },
+            text = { Text("Detaylı doğum haritası analizi ve kartografi için Premiumu aç.") },
             confirmButton = {
                 Button(
                     onClick = {
-                        authStore.unlockPremiumDemo()
-                        isPremium = true
                         showPremiumDialog = false
+                        if (isGuest) {
+                            onLogout()
+                        } else {
+                            authStore.unlockPremiumDemo()
+                            isPremium = authStore.isPremium()
+                        }
                     }
                 ) {
                     Text("Premium'u Aç (Demo)")
                 }
             },
             dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (isGuest) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!isGuest && isPremium) {
                         TextButton(
                             onClick = {
+                                authStore.resetPremiumDemo()
+                                isPremium = authStore.isPremium()
                                 showPremiumDialog = false
-                                onLogout()
                             }
                         ) {
-                            Text("Kayıt Ol")
+                            Text("Demo Sıfırla")
                         }
                     }
                     TextButton(onClick = { showPremiumDialog = false }) {
@@ -787,6 +800,34 @@ fun AstroHomeScreen(
                 }
             }
         }
+    }
+}
+
+private fun parseBirthDateTime(
+    dateText: String,
+    timeText: String,
+    city: City
+): Result<BirthInput> {
+    return runCatching {
+        val dParts = dateText.trim().split(".")
+        val tParts = timeText.trim().split(":")
+        require(dParts.size == 3 && tParts.size == 2)
+        require(dParts[0].length in 1..2 && dParts[1].length in 1..2 && dParts[2].length == 4)
+        require(tParts[0].length in 1..2 && tParts[1].length in 1..2)
+
+        val day = dParts[0].toInt()
+        val month = dParts[1].toInt()
+        val year = dParts[2].toInt()
+        val hour = tParts[0].toInt()
+        val minute = tParts[1].toInt()
+
+        require(year in 1900..2100) { "Yıl 1900-2100 aralığında olmalı." }
+
+        BirthInput(
+            date = LocalDate.of(year, month, day),
+            time = LocalTime.of(hour, minute),
+            city = city
+        )
     }
 }
 
