@@ -12,6 +12,17 @@ class AuthStore(context: Context) {
     fun isGuest(): Boolean =
         prefs.getBoolean(KEY_IS_GUEST, false) || prefs.getString(KEY_ACTIVE_USER, null).isNullOrBlank()
 
+    fun isPremium(): Boolean =
+        prefs.getBoolean(KEY_IS_PREMIUM, false)
+
+    fun unlockPremiumDemo() {
+        prefs.edit().putBoolean(KEY_IS_PREMIUM, true).apply()
+    }
+
+    fun clearPremium() {
+        prefs.edit().putBoolean(KEY_IS_PREMIUM, false).apply()
+    }
+
     fun hasPendingRegistrationConfirmation(): Boolean =
         prefs.getBoolean(KEY_PENDING_REG_CONFIRMATION, false)
 
@@ -97,6 +108,7 @@ class AuthStore(context: Context) {
         private const val KEY_USERS = "users"
         private const val KEY_ACTIVE_USER = "active_user"
         private const val KEY_IS_GUEST = "is_guest"
+        private const val KEY_IS_PREMIUM = "is_premium"
         private const val KEY_PENDING_REG_CONFIRMATION = "pending_reg_confirmation"
     }
 }

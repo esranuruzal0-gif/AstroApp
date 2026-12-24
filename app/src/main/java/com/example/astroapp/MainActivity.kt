@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -30,6 +33,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -147,7 +151,7 @@ class MainActivity : ComponentActivity() {
                         AlertDialog(
                             onDismissRequest = {},
                             title = { Text("Kayıt başarıyla tamamlandı") },
-                            text = { Text("Hesabın oluşturuldu. Artık Premium seçeneklerini inceleyebilirsin.") },
+                            text = { Text("Hesabın oluşturuldu. Premium seçenekleri inceleyebilirsiniz.") },
                             confirmButton = {
                                 Button(
                                     onClick = {
@@ -313,10 +317,13 @@ fun AstroHomeScreen(
 
     var citySearchQuery by remember { mutableStateOf("") }
     var showCitySheet by remember { mutableStateOf(false) }
+    var showPremiumDialog by remember { mutableStateOf(false) }
     var activeTab by remember { mutableStateOf(AstroTab.NATAL) }
     var selectedFilter by remember { mutableStateOf("TUMU") }
 
     val isGuest = remember(activeUser, authStore) { authStore.isGuest() }
+    var isPremium by remember(activeUser, authStore) { mutableStateOf(authStore.isPremium()) }
+    val isLocked = isGuest || !isPremium
 
     var chart by remember { mutableStateOf<NatalChart?>(null) }
     var statusMessage by remember { mutableStateOf("Kayıtlı doğum bilgileri yüklendi.") }
@@ -324,6 +331,12 @@ fun AstroHomeScreen(
 
     LaunchedEffect(Unit) {
         chart = NatalChartEngine.calculate(initialBirth)
+    }
+
+    LaunchedEffect(isLocked, selectedFilter) {
+        if (isLocked && selectedFilter != "TUMU") {
+            selectedFilter = "TUMU"
+        }
     }
 
     val filteredCities: List<City> = remember(citySearchQuery, cities) {
@@ -356,6 +369,36 @@ fun AstroHomeScreen(
         )
     }
 
+    val generalChartSummary = remember(currentChart) {
+        val sun = currentChart.positions.firstOrNull { planetShortCode(it.point.name) == "SUN" }
+        val moon = currentChart.positions.firstOrNull { planetShortCode(it.point.name) == "MOON" }
+        val asc = currentChart.positions.firstOrNull {
+            normalizeTurkish(it.point.name).contains("yukselen") || normalizeAstroFilter(it.point.name) == "ASC"
+        }
+        val houseCounts = currentChart.positions.groupingBy { it.house }.eachCount()
+        val dominantHouse = houseCounts.maxByOrNull { it.value }?.key
+        val parts = buildList {
+            sun?.let {
+                add("Güneş ${it.sign.name} burcunda ve ${it.house}. evde konumlanarak temel kimlik, yaşam yönü ve görünürlük odağını kuruyor.")
+            }
+            moon?.let {
+                add("Ay ${it.sign.name} burcunda ve ${it.house}. evde yer alarak duygusal ritim, aidiyet ve içsel güvenlik ihtiyacını şekillendiriyor.")
+            }
+            asc?.let {
+                add("Yükselen ${it.sign.name} burcunda; dış dünyaya yansıyan duruş, refleksler ve ilk temas bu eksende belirginleşiyor.")
+            }
+            dominantHouse?.let { h ->
+                add("Haritada en yoğun vurgu ${h}. ev çevresinde toplanıyor; günlük kararların ve uzun vadeli hedeflerin bu alanda olgunlaşması öne çıkıyor.")
+            }
+        }
+        val intro = if (parts.isNotEmpty()) {
+            parts.joinToString(" ")
+        } else {
+            "Haritada ${currentChart.positions.size} temel yerleşim hesaplandı."
+        }
+        "$intro Gezegen dereceleri, burç-ev eşleşmeleri ve açı yorumları Detaylı Analiz (Premium) bölümünde açılır."
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -373,9 +416,9 @@ fun AstroHomeScreen(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
-                if (isGuest) {
+                if (isLocked) {
                     Text(
-                        text = "Misafir modu (Freemium açık)",
+                        text = if (isGuest) "Misafir modu (Freemium açık)" else "Standart hesap (Premium kapalı)",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -512,25 +555,84 @@ fun AstroHomeScreen(
                             positions = currentChart.positions
                         )
                     }
-                    items(currentChart.positions) { pos ->
+                    item {
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                            shape = RoundedCornerShape(size = 14.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
+                            Column(modifier = Modifier.padding(all = 14.dp)) {
                                 Text(
-                                    text = "${pos.point.name} • ${InterpretationEngine.formatDegree(pos.degree)} ${pos.sign.name} • ${pos.house}. Ev",
+                                    text = "Genel Harita Yorumu",
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.tertiary
+                                    fontWeight = FontWeight.SemiBold
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
+                                Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = InterpretationEngine.buildSummary(pos),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = generalChartSummary,
+                                    style = MaterialTheme.typography.bodyMedium
                                 )
+                            }
+                        }
+                    }
+
+                    if (isLocked) {
+                        item {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                shape = RoundedCornerShape(size = 14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showPremiumDialog = true }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(all = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Detaylı Analiz (Premium)",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "Gezegen dereceleri, burç ve ev yerleşimleri için Premium'a geçin.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = null
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        items(currentChart.positions) { pos ->
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text(
+                                        text = "${pos.point.name} • ${InterpretationEngine.formatDegree(pos.degree)} ${pos.sign.name} • ${pos.house}. Ev",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.tertiary
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = InterpretationEngine.buildSummary(pos),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -538,10 +640,11 @@ fun AstroHomeScreen(
             }
 
             AstroTab.ASTROCARTOGRAPHY -> {
-                val visibleSummaries = remember(astroSummaries, selectedFilter) {
-                    when (selectedFilter) {
+                val effectiveFilter = if (isLocked) "TUMU" else selectedFilter
+                val visibleSummaries = remember(astroSummaries, effectiveFilter) {
+                    when (effectiveFilter) {
                         "TUMU" -> astroSummaries
-                        "MC", "IC", "ASC", "DSC" -> astroSummaries.filter { it.dominantAngle.startsWith(selectedFilter) }
+                        "MC", "IC", "ASC", "DSC" -> astroSummaries.filter { it.dominantAngle.startsWith(effectiveFilter) }
                         else -> emptyList()
                     }
                 }
@@ -555,8 +658,16 @@ fun AstroHomeScreen(
                             allCities = cities,
                             topCities = astroSummaries,
                             positions = currentChart.positions,
-                            selectedFilter = selectedFilter,
-                            onFilterSelected = { selectedFilter = it },
+                            selectedFilter = effectiveFilter,
+                            isGuest = isLocked,
+                            onLockedFilterClick = { showPremiumDialog = true },
+                            onFilterSelected = { filter ->
+                                if (isLocked && filter != "TUMU") {
+                                    showPremiumDialog = true
+                                } else {
+                                    selectedFilter = filter
+                                }
+                            },
                             knowledgeRepo = knowledgeRepo
                         )
                     }
@@ -592,6 +703,42 @@ fun AstroHomeScreen(
                 }
             }
         }
+    }
+
+    if (showPremiumDialog) {
+        AlertDialog(
+            onDismissRequest = { showPremiumDialog = false },
+            title = { Text("Premium Özellik") },
+            text = { Text("Detaylı doğum haritası analizi ve kartografi filtreleri ayrı bir Premium seçenektir. Kayıt olmak Premium'u otomatik açmaz.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        authStore.unlockPremiumDemo()
+                        isPremium = true
+                        showPremiumDialog = false
+                    }
+                ) {
+                    Text("Premium'u Aç (Demo)")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (isGuest) {
+                        TextButton(
+                            onClick = {
+                                showPremiumDialog = false
+                                onLogout()
+                            }
+                        ) {
+                            Text("Kayıt Ol")
+                        }
+                    }
+                    TextButton(onClick = { showPremiumDialog = false }) {
+                        Text("Kapat")
+                    }
+                }
+            }
+        )
     }
 
     if (showCitySheet) {
@@ -869,6 +1016,8 @@ fun TurkeyAstroMap(
     topCities: List<AstroLineSummary>,
     positions: List<PlanetPosition>,
     selectedFilter: String,
+    isGuest: Boolean,
+    onLockedFilterClick: () -> Unit,
     onFilterSelected: (String) -> Unit,
     knowledgeRepo: AstroKnowledgeRepository,
     modifier: Modifier = Modifier
@@ -917,8 +1066,10 @@ fun TurkeyAstroMap(
         )
     }
 
-    val filteredPlanetLines = remember(planetLines, selectedFilter) {
-        val normalizedFilter = normalizeAstroFilter(selectedFilter)
+    val effectiveFilter = if (isGuest) "TUMU" else selectedFilter
+
+    val filteredPlanetLines = remember(planetLines, effectiveFilter) {
+        val normalizedFilter = normalizeAstroFilter(effectiveFilter)
         when (normalizedFilter) {
             "TUMU" -> planetLines
             "MC", "IC", "ASC", "DSC" -> planetLines.filter { it.angle == normalizedFilter }
@@ -980,10 +1131,26 @@ fun TurkeyAstroMap(
             ) {
                 val filterChips = listOf("TUMU", "MC", "IC", "ASC", "DSC") + planetLines.map { it.planetLabel }.distinct()
                 filterChips.forEach { code ->
+                    val isLocked = isGuest && code != "TUMU"
                     FilterChip(
-                        selected = selectedFilter == code,
-                        onClick = { onFilterSelected(code) },
-                        label = { Text(code, maxLines = 1, softWrap = false) }
+                        selected = effectiveFilter == code,
+                        onClick = {
+                            if (isLocked) {
+                                onLockedFilterClick()
+                            } else {
+                                onFilterSelected(code)
+                            }
+                        },
+                        label = { Text(code, maxLines = 1, softWrap = false) },
+                        trailingIcon = if (isLocked) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else null
                     )
                 }
             }
@@ -1038,7 +1205,7 @@ fun TurkeyAstroMap(
                     }
 
                     angleAxisLines
-                        .filter { selectedFilter == "TUMU" || normalizeAstroFilter(selectedFilter) == it.angle }
+                        .filter { effectiveFilter == "TUMU" || normalizeAstroFilter(effectiveFilter) == it.angle }
                         .forEach { axis ->
                             val x = toOffset(axis.longitude, minLat).x
                             drawLine(
@@ -1145,7 +1312,7 @@ fun TurkeyAstroMap(
             Spacer(modifier = Modifier.height(10.dp))
 
             DetailedSelectionAnalysisCard(
-                selectedFilter = selectedFilter,
+                selectedFilter = effectiveFilter,
                 positions = positions,
                 planetLines = planetLines,
                 angleAxisLines = angleAxisLines,
