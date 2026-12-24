@@ -3,7 +3,9 @@
 
     <application
         android:allowBackup="true"
+        android:icon="@mipmap/astro_logo"
         android:label="@string/app_name"
+        android:roundIcon="@mipmap/astro_logo_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.AstroApp">
         <activity
