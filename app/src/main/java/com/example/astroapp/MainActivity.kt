@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -83,13 +84,13 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 private enum class AstroTab(val label: String) {
-    NATAL("Dogum Haritasi"),
-    ASTROCARTOGRAPHY("Turkiye Astrokartografi")
+    NATAL("Doğum Haritası"),
+    ASTROCARTOGRAPHY("Türkiye Astrokartografi")
 }
 
 private enum class AuthMode(val label: String) {
-    LOGIN("Giris Yap"),
-    REGISTER("Kayit Ol")
+    LOGIN("Giriş Yap"),
+    REGISTER("Kayıt Ol")
 }
 
 private data class AstroMapLine(
@@ -115,21 +116,47 @@ class MainActivity : ComponentActivity() {
                     val authStore = remember { AuthStore(context) }
                     var isAuthenticated by remember { mutableStateOf(authStore.isAuthenticated()) }
                     var activeUser by remember { mutableStateOf(authStore.currentUser()) }
+                    var pendingRegistrationDialog by remember {
+                        mutableStateOf(authStore.hasPendingRegistrationConfirmation())
+                    }
 
                     if (!isAuthenticated) {
                         AuthScreen(
                             authStore = authStore,
-                            onAuthenticated = {
+                            onAuthenticated = { isRegistration ->
                                 activeUser = authStore.currentUser()
                                 isAuthenticated = true
+                                if (isRegistration || authStore.hasPendingRegistrationConfirmation()) {
+                                    pendingRegistrationDialog = true
+                                }
                             }
                         )
                     } else {
                         AstroHomeScreen(
                             activeUser = activeUser,
+                            authStore = authStore,
                             onLogout = {
                                 authStore.logout()
+                                pendingRegistrationDialog = false
                                 isAuthenticated = false
+                            }
+                        )
+                    }
+
+                    if (pendingRegistrationDialog) {
+                        AlertDialog(
+                            onDismissRequest = {},
+                            title = { Text("Kayıt başarıyla tamamlandı") },
+                            text = { Text("Hesabın oluşturuldu. Artık Premium seçeneklerini inceleyebilirsin.") },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        authStore.consumeRegistrationConfirmation()
+                                        pendingRegistrationDialog = false
+                                    }
+                                ) {
+                                    Text("Devam Et")
+                                }
                             }
                         )
                     }
@@ -142,7 +169,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AuthScreen(
     authStore: AuthStore,
-    onAuthenticated: () -> Unit
+    onAuthenticated: (Boolean) -> Unit
 ) {
     var mode by remember { mutableStateOf(AuthMode.LOGIN) }
     var name by remember { mutableStateOf("") }
@@ -162,11 +189,6 @@ fun AuthScreen(
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
-        )
-        Text(
-            text = "Dogum Haritasi ve Turkiye Astrokartografi Girisi",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -216,7 +238,7 @@ fun AuthScreen(
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Sifre") },
+                    label = { Text("Şifre") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()
@@ -232,6 +254,7 @@ fun AuthScreen(
 
                 Button(
                     onClick = {
+                        val isRegisterMode = mode == AuthMode.REGISTER
                         val result = when (mode) {
                             AuthMode.LOGIN -> authStore.login(email, password)
                             AuthMode.REGISTER -> authStore.register(name, email, password)
@@ -239,10 +262,10 @@ fun AuthScreen(
                         result.onSuccess { msg ->
                             isError = false
                             feedback = msg
-                            onAuthenticated()
+                            onAuthenticated(isRegisterMode)
                         }.onFailure { err ->
                             isError = true
-                            feedback = err.message ?: "Islem basarisiz."
+                            feedback = err.message ?: "İşlem başarısız."
                         }
                     },
                     shape = RoundedCornerShape(12.dp),
@@ -254,7 +277,7 @@ fun AuthScreen(
                 OutlinedButton(
                     onClick = {
                         authStore.continueAsGuest()
-                        onAuthenticated()
+                        onAuthenticated(false)
                     },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -270,6 +293,7 @@ fun AuthScreen(
 @Composable
 fun AstroHomeScreen(
     @Suppress("UNUSED_PARAMETER") activeUser: String,
+    authStore: AuthStore,
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
@@ -292,8 +316,10 @@ fun AstroHomeScreen(
     var activeTab by remember { mutableStateOf(AstroTab.NATAL) }
     var selectedFilter by remember { mutableStateOf("TUMU") }
 
+    val isGuest = remember(activeUser, authStore) { authStore.isGuest() }
+
     var chart by remember { mutableStateOf<NatalChart?>(null) }
-    var statusMessage by remember { mutableStateOf("Kayitli dogum bilgileri yuklendi.") }
+    var statusMessage by remember { mutableStateOf("Kayıtlı doğum bilgileri yüklendi.") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
@@ -347,9 +373,16 @@ fun AstroHomeScreen(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
+                if (isGuest) {
+                    Text(
+                        text = "Misafir modu (Freemium açık)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             TextButton(onClick = onLogout) {
-                Text("Cikis")
+                Text("Çıkış")
             }
         }
 
@@ -389,8 +422,8 @@ fun AstroHomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Dogum Sehri: ${selectedCity.name}")
-                Text("Degistir", color = MaterialTheme.colorScheme.primary)
+                Text("Doğum Şehri: ${selectedCity.name}")
+                Text("Değiştir", color = MaterialTheme.colorScheme.primary)
             }
         }
 
@@ -415,7 +448,7 @@ fun AstroHomeScreen(
                         errorMessage = null
                         statusMessage = "Kaydedildi: ${birthInput.city.name} • ${birthInput.date.format(dateFormatter)} ${birthInput.time.format(timeFormatter)}"
                     } catch (_: Exception) {
-                        errorMessage = "Lutfen tarihi GG.AA.YYYY ve saati SS:DD biciminde gir."
+                        errorMessage = "Lütfen tarihi GG.AA.YYYY ve saati SS:DD biçiminde giriniz."
                     }
                 },
                 modifier = Modifier.weight(1f),
@@ -433,11 +466,11 @@ fun AstroHomeScreen(
                     selectedCity = reset.city
                     chart = NatalChartEngine.calculate(reset)
                     errorMessage = null
-                    statusMessage = "Kayit sifirlandi (${reset.city.name})."
+                    statusMessage = "Kayıt sıfırlandı (${reset.city.name})."
                 },
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Sifirla")
+                Text("Sıfırla")
             }
         }
 
@@ -576,7 +609,7 @@ fun AstroHomeScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 Text(
-                    text = "Sehir Sec (${filteredCities.size} sonuc)",
+                    text = "Şehir Seç (${filteredCities.size} sonuç)",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -584,7 +617,7 @@ fun AstroHomeScreen(
                 OutlinedTextField(
                     value = citySearchQuery,
                     onValueChange = { citySearchQuery = it },
-                    label = { Text("Sehir ara (orn. Kutahya, Ankara, Izmir)") },
+                    label = { Text("Şehir ara (örn. Ankara)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -640,7 +673,7 @@ fun NatalWheelChart(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Dogum Haritasi",
+                    text = "Doğum Haritası",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -805,8 +838,8 @@ fun NatalWheelChart(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LegendChip(Color(0xFFEF5350), "Kare / Karsit")
-                LegendChip(Color(0xFF42A5F5), "Ucgen / Altmislik")
+                LegendChip(Color(0xFFEF5350), "Kare / Karşıt")
+                LegendChip(Color(0xFF42A5F5), "Üçgen / Altmışlık")
                 LegendChip(Color(0xFFFFD54F), "ASC-DSC / MC-IC")
             }
         }
@@ -877,10 +910,10 @@ fun TurkeyAstroMap(
 
     val angleAxisLines: List<AstroMapLine> = remember(selectedCity) {
         listOf(
-            AstroMapLine("MC", "MC", 10, (selectedCity.longitude + 0.8).coerceIn(26.2, 44.3), angleColors.getValue("MC"), true, "Gorunurluk, mesleki hedefler ve kariyer vurgusu."),
-            AstroMapLine("IC", "IC", 4, (selectedCity.longitude - 1.4).coerceIn(26.2, 44.3), angleColors.getValue("IC"), true, "Ev, aile ve koklerle ilgili temalar."),
-            AstroMapLine("ASC", "ASC", 1, (selectedCity.longitude - 3.6).coerceIn(26.2, 44.3), angleColors.getValue("ASC"), true, "Kisisel ifade, beden ve ilk izlenim."),
-            AstroMapLine("DSC", "DSC", 7, (selectedCity.longitude + 3.4).coerceIn(26.2, 44.3), angleColors.getValue("DSC"), true, "Ikili iliskiler, ortakliklar ve karsilasma.")
+            AstroMapLine("MC", "MC", 10, (selectedCity.longitude + 0.8).coerceIn(26.2, 44.3), angleColors.getValue("MC"), true, "Görünürlük, mesleki hedefler ve kariyer vurgusu."),
+            AstroMapLine("IC", "IC", 4, (selectedCity.longitude - 1.4).coerceIn(26.2, 44.3), angleColors.getValue("IC"), true, "Ev, aile ve köklerle ilgili temalar."),
+            AstroMapLine("ASC", "ASC", 1, (selectedCity.longitude - 3.6).coerceIn(26.2, 44.3), angleColors.getValue("ASC"), true, "Kişisel ifade, beden ve ilk izlenim."),
+            AstroMapLine("DSC", "DSC", 7, (selectedCity.longitude + 3.4).coerceIn(26.2, 44.3), angleColors.getValue("DSC"), true, "İkili ilişkiler, ortaklıklar ve karşılaşma.")
         )
     }
 
@@ -916,7 +949,7 @@ fun TurkeyAstroMap(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Turkiye Astrokartografi",
+                    text = "Türkiye Astrokartografi",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -929,7 +962,7 @@ fun TurkeyAstroMap(
                     onClick = { showPlanetLines = !showPlanetLines },
                     label = {
                         Text(
-                            text = if (showPlanetLines) "Hatlar: Acik" else "Hatlar: Kapali",
+                            text = if (showPlanetLines) "Hatlar: Açık" else "Hatlar: Kapalı",
                             maxLines = 1,
                             softWrap = false
                         )
@@ -1151,7 +1184,7 @@ private fun DetailedSelectionAnalysisCard(
         ) {
             if (normalizedFilter == "TUMU") {
                 Text(
-                    text = "Hatlarin Gectigi Sehirler",
+                    text = "Hatların Geçtiği Şehirler",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFFFFD54F)
@@ -1180,18 +1213,15 @@ private fun DetailedSelectionAnalysisCard(
                 val rulerPlanet = positions.firstOrNull { it.house == houseNo }?.point?.name
                     ?: defaultRulerForAngle(axisInfo.angle)
                 val angleMeta = resolveAngleMeta(knowledgeRepo, axisInfo.angle)
-                val angleTitle = angleMeta.title
-                val angleMeaning = angleMeta.meaning
-                val angleEffect = angleMeta.mapEffect
 
                 Text(
-                    text = "$angleTitle • $houseNo. Ev • Yoneti̇ci: $rulerPlanet",
+                    text = "${angleMeta.title} • $houseNo. Ev • Yönetici: $rulerPlanet",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = axisInfo.color
                 )
                 Text(
-                    text = "$angleEffect $angleMeaning ${selectedCity.name} bazli haritada $houseNo. evden gecer.",
+                    text = "${angleMeta.mapEffect} ${angleMeta.meaning} ${selectedCity.name} bazlı haritada $houseNo. evden geçer.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFFE2E8F0)
                 )
@@ -1217,24 +1247,21 @@ private fun DetailedSelectionAnalysisCard(
                     .joinToString(", ") { it.name }
 
                 val planetMeta = resolvePlanetMeta(knowledgeRepo, normalizedFilter)
-                val planetTitle = planetMeta.name
-                val planetEffect = planetMeta.mapEffect
-                val planetDesc = planetMeta.meaning
 
                 Text(
-                    text = "$planetTitle Hatti • ${matchingLine.house}. Ev (${matchingLine.angle})",
+                    text = "${planetMeta.name} Hattı • ${matchingLine.house}. Ev (${matchingLine.angle})",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = matchingLine.color
                 )
                 Text(
-                    text = "Gectigi Sehir(ler): $nearestCities (${String.format(Locale.US, "%.2f", matchingLine.longitude)}°D)",
+                    text = "Geçtiği Şehir(ler): $nearestCities (${String.format(Locale.US, "%.2f", matchingLine.longitude)}°D)",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
                     color = Color(0xFFE2E8F0)
                 )
                 Text(
-                    text = "Harita Etkisi: $planetEffect $planetDesc",
+                    text = "Harita Etkisi: ${planetMeta.mapEffect} ${planetMeta.meaning}",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFFE2E8F0)
                 )
@@ -1288,10 +1315,10 @@ private fun normalizeAstroFilter(filter: String): String {
 }
 
 private fun defaultRulerForAngle(angle: String): String = when (angle) {
-    "MC" -> "Saturn"
+    "MC" -> "Satürn"
     "IC" -> "Ay"
     "ASC" -> "Mars"
-    else -> "Venus"
+    else -> "Venüs"
 }
 
 private fun defaultSignForAngle(angle: String): String = when (angle) {
@@ -1342,25 +1369,25 @@ private fun angleForHouse(house: Int): String = when (house) {
 }
 
 private fun planetMeaning(code: String): String = when (code) {
-    "VEN" -> "Estetik, uyum ve iliskiler"
-    "JUP" -> "Genisleme, sans ve firsatlar"
-    "SAT" -> "Disiplin, sorumluluk ve sinamalar"
-    "PLU" -> "Koklu donusum ve guc"
-    "SUN" -> "Kimlik, yasam enerjisi ve hedef"
-    "MOON" -> "Duygusal guven ve aidiyet"
-    "MER" -> "Iletisim, ogrenme ve ticaret"
-    "MARS" -> "Hareket, cesaret ve mucadele"
-    "URA" -> "Yenilik, ani degisim ve ozgurluk"
-    "NEP" -> "Sezgi, ilham ve yaraticilik"
-    "CHI" -> "Sifa, farkindalik ve rehberlik"
-    else -> "Astrolojik vurgu hatti"
+    "VEN" -> "Estetik, uyum ve ilişkiler"
+    "JUP" -> "Genişleme, şans ve fırsatlar"
+    "SAT" -> "Disiplin, sorumluluk ve sınamalar"
+    "PLU" -> "Köklü dönüşüm ve güç"
+    "SUN" -> "Kimlik, yaşam enerjisi ve hedef"
+    "MOON" -> "Duygusal güven ve aidiyet"
+    "MER" -> "İletişim, öğrenme ve ticaret"
+    "MARS" -> "Hareket, cesaret ve mücadele"
+    "URA" -> "Yenilik, ani değişim ve özgürlük"
+    "NEP" -> "Sezgi, ilham ve yaratıcılık"
+    "CHI" -> "Şifa, farkındalık ve rehberlik"
+    else -> "Astrolojik vurgu hattı"
 }
 
 private fun houseFocusText(dominantAngle: String): String = when {
-    dominantAngle.startsWith("MC") -> "10. Ev / Kariyer & Gorunurluk"
-    dominantAngle.startsWith("IC") -> "4. Ev / Ev, Aile & Kokler"
-    dominantAngle.startsWith("ASC") -> "1. Ev / Kimlik & Ilk Izlenim"
-    dominantAngle.startsWith("DSC") -> "7. Ev / Iliskiler & Ortakliklar"
+    dominantAngle.startsWith("MC") -> "10. Ev / Kariyer & Görünürlük"
+    dominantAngle.startsWith("IC") -> "4. Ev / Ev, Aile & Kökler"
+    dominantAngle.startsWith("ASC") -> "1. Ev / Kimlik & İlk İzlenim"
+    dominantAngle.startsWith("DSC") -> "7. Ev / İlişkiler & Ortaklıklar"
     else -> "Ev Analizi"
 }
 
@@ -1369,7 +1396,6 @@ private fun normalizeTurkish(text: String): String = text
     .replace('ç', 'c')
     .replace('ğ', 'g')
     .replace('ı', 'i')
-    .replace('i', 'i')
     .replace('ö', 'o')
     .replace('ş', 's')
     .replace('ü', 'u')

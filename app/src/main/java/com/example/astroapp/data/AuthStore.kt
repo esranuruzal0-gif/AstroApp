@@ -9,6 +9,16 @@ class AuthStore(context: Context) {
     fun isAuthenticated(): Boolean =
         prefs.getBoolean(KEY_IS_GUEST, false) || !prefs.getString(KEY_ACTIVE_USER, null).isNullOrBlank()
 
+    fun isGuest(): Boolean =
+        prefs.getBoolean(KEY_IS_GUEST, false) || prefs.getString(KEY_ACTIVE_USER, null).isNullOrBlank()
+
+    fun hasPendingRegistrationConfirmation(): Boolean =
+        prefs.getBoolean(KEY_PENDING_REG_CONFIRMATION, false)
+
+    fun consumeRegistrationConfirmation() {
+        prefs.edit().putBoolean(KEY_PENDING_REG_CONFIRMATION, false).apply()
+    }
+
     fun currentUser(): String =
         when {
             prefs.getBoolean(KEY_IS_GUEST, false) -> "Misafir"
@@ -18,15 +28,15 @@ class AuthStore(context: Context) {
     fun register(name: String, email: String, password: String): Result<String> {
         val cleanName = name.trim()
         val cleanEmail = email.trim().lowercase()
-        if (cleanName.length < 2) return Result.failure(IllegalArgumentException("Ad soyad en az 2 karakter olmali."))
+        if (cleanName.length < 2) return Result.failure(IllegalArgumentException("Ad soyad en az 2 karakter olmalı."))
         if (!cleanEmail.contains("@") || !cleanEmail.contains(".")) {
-            return Result.failure(IllegalArgumentException("Gecerli bir e-posta girin."))
+            return Result.failure(IllegalArgumentException("Geçerli bir e-posta girin."))
         }
-        if (password.length < 4) return Result.failure(IllegalArgumentException("Sifre en az 4 karakter olmali."))
+        if (password.length < 4) return Result.failure(IllegalArgumentException("Şifre en az 4 karakter olmalı."))
 
         val users = prefs.getStringSet(KEY_USERS, emptySet())?.toMutableSet() ?: mutableSetOf()
         if (users.any { it.startsWith("$cleanEmail:") }) {
-            return Result.failure(IllegalArgumentException("Bu e-posta zaten kayitli."))
+            return Result.failure(IllegalArgumentException("Bu e-posta zaten kayıtlı."))
         }
 
         val hash = sha256(password)
@@ -35,14 +45,15 @@ class AuthStore(context: Context) {
             .putStringSet(KEY_USERS, users)
             .putBoolean(KEY_IS_GUEST, false)
             .putString(KEY_ACTIVE_USER, cleanName)
+            .putBoolean(KEY_PENDING_REG_CONFIRMATION, true)
             .apply()
-        return Result.success("Kayit basarili.")
+        return Result.success("Kayıt başarıyla tamamlandı")
     }
 
     fun login(email: String, password: String): Result<String> {
         val cleanEmail = email.trim().lowercase()
         if (cleanEmail.isBlank() || password.isBlank()) {
-            return Result.failure(IllegalArgumentException("E-posta ve sifre zorunlu."))
+            return Result.failure(IllegalArgumentException("E-posta ve şifre zorunlu."))
         }
 
         val hash = sha256(password)
@@ -50,20 +61,22 @@ class AuthStore(context: Context) {
         val matched = users.firstOrNull { entry ->
             val parts = entry.split(":", limit = 3)
             parts.size == 3 && parts[0] == cleanEmail && parts[1] == hash
-        } ?: return Result.failure(IllegalArgumentException("E-posta veya sifre hatali."))
+        } ?: return Result.failure(IllegalArgumentException("E-posta veya şifre hatalı."))
 
         val displayName = matched.split(":", limit = 3)[2]
         prefs.edit()
             .putBoolean(KEY_IS_GUEST, false)
             .putString(KEY_ACTIVE_USER, displayName)
+            .putBoolean(KEY_PENDING_REG_CONFIRMATION, false)
             .apply()
-        return Result.success("Giris basarili.")
+        return Result.success("Giriş başarılı.")
     }
 
     fun continueAsGuest() {
         prefs.edit()
             .putBoolean(KEY_IS_GUEST, true)
             .remove(KEY_ACTIVE_USER)
+            .putBoolean(KEY_PENDING_REG_CONFIRMATION, false)
             .apply()
     }
 
@@ -71,6 +84,7 @@ class AuthStore(context: Context) {
         prefs.edit()
             .putBoolean(KEY_IS_GUEST, false)
             .remove(KEY_ACTIVE_USER)
+            .putBoolean(KEY_PENDING_REG_CONFIRMATION, false)
             .apply()
     }
 
@@ -83,5 +97,6 @@ class AuthStore(context: Context) {
         private const val KEY_USERS = "users"
         private const val KEY_ACTIVE_USER = "active_user"
         private const val KEY_IS_GUEST = "is_guest"
+        private const val KEY_PENDING_REG_CONFIRMATION = "pending_reg_confirmation"
     }
 }
